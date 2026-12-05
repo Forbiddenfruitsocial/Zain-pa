@@ -1,4 +1,8 @@
-"""zain-pa [serve|login|check|config]"""
+"""zain-pa [serve|web|login|check|config]
+
+  serve   local MCP server for Claude Desktop (stdio)
+  web     hosted MCP connector (Render); see README
+"""
 
 from __future__ import annotations
 
@@ -14,6 +18,10 @@ def main() -> None:
         from .server import run
 
         run()
+    elif cmd == "web":
+        from .web import serve
+
+        serve()
     elif cmd == "login":
         from .auth import login, token_path
 

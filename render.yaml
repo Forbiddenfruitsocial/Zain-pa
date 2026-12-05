@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: zain-pa
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: zain-pa web
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_EMAILS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
