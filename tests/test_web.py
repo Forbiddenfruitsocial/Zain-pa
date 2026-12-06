@@ -204,3 +204,10 @@ def test_refresh(server, monkeypatch):
     cfg = web.Config()
     assert web.unseal(cfg, "access", new["access_token"])["gat"] == "g-access-2"
     assert web.unseal(cfg, "refresh", new["refresh_token"])["grt"] == "g-refresh"
+
+
+def test_chatgpt_redirect_allowed(server):
+    c = httpx.Client(base_url=server["base"])
+    r = c.post("/register", json={"redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+                                  "client_name": "ChatGPT", "token_endpoint_auth_method": "none"})
+    assert r.status_code == 201, r.text

@@ -55,8 +55,8 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_SCOPES = ["openid", "email"] + CLASSROOM_SCOPES
 CALLBACK_PATH = "/oauth/google/callback"
 
-# Where Claude (web, desktop, mobile) sends users back after connecting.
-ALLOWED_REDIRECT_HOSTS = {"claude.ai", "claude.com"}
+# Where the AI apps send users back after connecting: Claude and ChatGPT.
+ALLOWED_REDIRECT_HOSTS = {"claude.ai", "claude.com", "chatgpt.com", "chat.openai.com", "platform.openai.com"}
 CODE_TTL = 300
 REFRESH_TTL = 60 * 60 * 24 * 90
 
@@ -102,8 +102,8 @@ def unseal(cfg: Config, kind: str, token: str) -> dict[str, Any] | None:
 # ---------- client handling ----------
 
 class PAClient(OAuthClientInformationFull):
-    """Any registered client is accepted, but it may only redirect back to Claude
-    (or to localhost, for Claude Code / MCP Inspector). PKCE is always required."""
+    """Any registered client is accepted, but it may only redirect back to Claude or
+    ChatGPT (or to localhost, for Claude Code / MCP Inspector). PKCE is always required."""
 
     def validate_redirect_uri(self, redirect_uri: AnyUrl | None) -> AnyUrl:
         if redirect_uri is None:
