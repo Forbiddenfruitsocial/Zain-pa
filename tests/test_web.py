@@ -211,3 +211,37 @@ def test_chatgpt_redirect_allowed(server):
     r = c.post("/register", json={"redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
                                   "client_name": "ChatGPT", "token_endpoint_auth_method": "none"})
     assert r.status_code == 201, r.text
+
+
+def test_scope_aliases_and_partial_grants():
+    from zain_pa.web import scope_granted, REQUIRED_SCOPES
+    C = "https://www.googleapis.com/auth/classroom."
+    legacy = {C + "courses.readonly", C + "student-submissions.me.readonly"}
+    assert all(scope_granted(s, legacy) for s in REQUIRED_SCOPES)
+    assert not scope_granted(C + "coursework.me.readonly", {C + "courses.readonly"})
+
+
+def test_partial_grant_still_connects(server, monkeypatch):
+    from zain_pa import web
+    C = "https://www.googleapis.com/auth/classroom."
+
+    async def partial(cfg, code):
+        return {"access_token": "g", "refresh_token": "r", "expires_in": 3600,
+                "scope": f"openid {C}courses.readonly {C}student-submissions.me.readonly",
+                "id_token": _id_token(ALLOWED)}
+
+    monkeypatch.setattr(web, "exchange_google_code", partial)
+    _, _, _, cb = _connect(server["base"])
+    assert cb.status_code == 302 and cb.headers["location"].startswith(CLAUDE_CB)
+
+
+def test_missing_required_scope_explains(server, monkeypatch):
+    from zain_pa import web
+
+    async def none(cfg, code):
+        return {"access_token": "g", "refresh_token": "r", "expires_in": 3600, "scope": "openid email",
+                "id_token": _id_token(ALLOWED)}
+
+    monkeypatch.setattr(web, "exchange_google_code", none)
+    _, _, _, cb = _connect(server["base"])
+    assert cb.status_code == 400 and "your classes" in cb.text

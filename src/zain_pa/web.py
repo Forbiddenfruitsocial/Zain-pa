@@ -26,6 +26,8 @@ import time
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
+import logging
+
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from google.oauth2.credentials import Credentials
@@ -50,10 +52,37 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from .auth import SCOPES as CLASSROOM_SCOPES
 from .server import build_server
 
+log = logging.getLogger("zain_pa")
+logging.basicConfig(level=logging.INFO)
+
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_SCOPES = ["openid", "email"] + CLASSROOM_SCOPES
 CALLBACK_PATH = "/oauth/google/callback"
+
+_C = "https://www.googleapis.com/auth/classroom."
+# Sign-in fails only without these two; the other scopes are optional.
+REQUIRED_SCOPES = [_C + "courses.readonly", _C + "coursework.me.readonly"]
+# Google sometimes reports a scope under an older or broader name.
+SCOPE_ALIASES = {
+    _C + "coursework.me.readonly": {
+        _C + "student-submissions.me.readonly",
+        _C + "coursework.me",
+        _C + "coursework.students.readonly",
+        _C + "coursework.students",
+    },
+    _C + "courses.readonly": {_C + "courses"},
+}
+SCOPE_NAMES = {
+    _C + "courses.readonly": "your classes",
+    _C + "coursework.me.readonly": "your classwork and grades",
+}
+
+
+def scope_granted(scope: str, granted: set[str]) -> bool:
+    if scope in granted or scope.removesuffix(".readonly") in granted:
+        return True
+    return bool(SCOPE_ALIASES.get(scope, set()) & granted)
 
 # Where the AI apps send users back after connecting: Claude and ChatGPT.
 ALLOWED_REDIRECT_HOSTS = {"claude.ai", "claude.com", "chatgpt.com", "chat.openai.com", "platform.openai.com"}
@@ -358,12 +387,17 @@ def build_app():
         if not g.get("refresh_token"):
             return _page("Sign-in incomplete", "Google didn't return a long-term sign-in. Go back to Claude and connect again.")
         granted = set(g.get("scope", "").split())
-        missing = [s for s in CLASSROOM_SCOPES if s not in granted]
-        if missing:
+        log.info("Google sign-in for %s granted scopes: %s", email, sorted(granted))
+        missing_required = [s for s in REQUIRED_SCOPES if not scope_granted(s, granted)]
+        if missing_required:
+            names = ", ".join(SCOPE_NAMES.get(s, s) for s in missing_required)
             return _page(
                 "Classroom access not granted",
-                "Please connect again and tick every Google Classroom checkbox on the Google screen.",
+                f"Google didn't give access to: <b>{names}</b>.<br>Connect again and tick every Google Classroom box "
+                "on the Google screen (the parent approval screen also has checkboxes after you click Continue).",
             )
+        # Optional scopes (announcements, materials, topics, teacher names) only
+        # affect the matching tools, which report a clear error if access is missing.
         code = seal(
             cfg,
             "code",
@@ -390,7 +424,7 @@ def build_app():
 
     @mcp.custom_route("/healthz", methods=["GET"])
     async def health(request: Request) -> Response:
-        return PlainTextResponse("ok")
+        return PlainTextResponse("ok 0.2.1")
 
     return mcp.streamable_http_app(stateless_http=True, host="0.0.0.0")
 
